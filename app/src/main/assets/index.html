@@ -398,6 +398,27 @@ mark.search-hit.primary{
   appearance:none;border:0;background:var(--ac);color:#fff;border-radius:7px;
   padding:.3rem .65rem;font:600 .78rem/1.2 system-ui,sans-serif;cursor:pointer;
 }
+.hit-nav-bar{
+  position:fixed;left:16px;bottom:calc(18px + env(safe-area-inset-bottom, 0px));z-index:26;
+  display:none;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--line);
+  box-shadow:0 8px 24px rgba(0,0,0,.32);direction:ltr;
+}
+.hit-nav-bar.show{display:flex}
+.hit-nav-btn{
+  appearance:none;border:0;background:var(--ac-soft);color:var(--fg);
+  width:32px;height:32px;border-radius:50%;display:grid;place-items:center;
+  font:700 1rem/1 system-ui,sans-serif;cursor:pointer;
+}
+.hit-nav-btn:active{transform:scale(.93)}
+.hit-nav-cnt{
+  font:600 .8rem/1 system-ui,sans-serif;color:var(--fg);min-width:44px;text-align:center;
+}
+.hit-nav-close{
+  appearance:none;border:0;background:transparent;color:var(--mut);
+  width:28px;height:28px;border-radius:50%;display:grid;place-items:center;
+  font:700 .9rem/1 system-ui,sans-serif;cursor:pointer;
+}
 .reader-body h3{color:var(--ac);font-size:1.15em;margin:1.3em 0 .45em;line-height:1.45}
 .reader-body .c{text-align:center}
 .masala-tag{color:var(--ac);font-weight:700}
@@ -979,6 +1000,12 @@ a.fn-ref-link:active{opacity:.7}
 <button type="button" class="to-top" id="toTop" aria-label="أعلى الصفحة">
   <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
 </button>
+<div class="hit-nav-bar" id="hitNavBar" aria-label="التنقل بين النتائج">
+  <button type="button" class="hit-nav-btn" id="hitPrevBtn" aria-label="النتيجة السابقة">‹</button>
+  <span class="hit-nav-cnt" id="hitNavCnt">0/0</span>
+  <button type="button" class="hit-nav-btn" id="hitNextBtn" aria-label="النتيجة التالية">›</button>
+  <button type="button" class="hit-nav-close" id="hitNavClose" aria-label="إزالة التظليل">✕</button>
+</div>
 <div class="sel-copy-bar" id="selCopyBar" hidden>
   <button type="button" class="sel-copy-btn" id="selCopyPlain"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> نسخ</button>
   <button type="button" class="sel-copy-btn primary" id="selCopySrc"><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> نسخ مع المصدر</button>
@@ -1837,6 +1864,8 @@ a.fn-ref-link:active{opacity:.7}
 
     var clearBar = document.getElementById("clearHitsBar");
     clearBar.classList.remove("show");
+    var hitNavBar = document.getElementById("hitNavBar");
+    if(hitNavBar) hitNavBar.classList.remove("show");
 
     var secBody = document.getElementById("secBody");
     secBody.innerHTML = showTashkeel ? s.b : stripTashkeel(s.b);
@@ -2078,6 +2107,7 @@ a.fn-ref-link:active{opacity:.7}
         if(hitCount > 0){
           document.getElementById("clearHitsLbl").textContent = "تم تظليل «" + highlightQuery + "» (" + hitCount + ")";
           clearBar.classList.add("show");
+          initHitNavigator(firstPrimaryEl || firstAnyHitEl);
         }
         var scrollTarget = firstPrimaryEl || (targetPIdx !== null && targetPIdx !== undefined ? secBody.querySelector('p[data-pidx="' + targetPIdx + '"]') : null) || firstAnyHitEl;
         if(scrollTarget){
@@ -2107,13 +2137,47 @@ a.fn-ref-link:active{opacity:.7}
     window.scrollTo(0, scrollYVal || 0);
   }
 
-  document.getElementById("clearHitsBtn").addEventListener("click", function(){
+  var _hitEls = [];
+  var _hitIdx = 0;
+  function focusHitAt(idx){
+    if(!_hitEls.length) return;
+    _hitIdx = ((idx % _hitEls.length) + _hitEls.length) % _hitEls.length;
+    for(var i=0;i<_hitEls.length;i++){
+      _hitEls[i].classList.toggle("primary", i === _hitIdx);
+    }
+    var el = _hitEls[_hitIdx];
+    var cnt = document.getElementById("hitNavCnt");
+    if(cnt) cnt.textContent = (_hitIdx + 1) + "/" + _hitEls.length;
+    try{ el.scrollIntoView({ behavior: "smooth", block: "center" }); }catch(e){}
+  }
+  function initHitNavigator(initialEl){
+    _hitEls = Array.prototype.slice.call(document.querySelectorAll("#secBody mark.search-hit"));
+    var bar = document.getElementById("hitNavBar");
+    if(!_hitEls.length || !bar){ if(bar) bar.classList.remove("show"); return; }
+    var startIdx = initialEl ? _hitEls.indexOf(initialEl) : 0;
+    if(startIdx < 0) startIdx = 0;
+    _hitIdx = startIdx;
+    for(var i=0;i<_hitEls.length;i++){
+      _hitEls[i].classList.toggle("primary", i === _hitIdx);
+    }
+    document.getElementById("hitNavCnt").textContent = (_hitIdx + 1) + "/" + _hitEls.length;
+    bar.classList.add("show");
+  }
+  function clearAllSearchHits(){
     document.querySelectorAll("#secBody mark.search-hit").forEach(function(mk){
       mk.replaceWith(document.createTextNode(mk.textContent));
     });
     document.getElementById("secBody").normalize();
     document.getElementById("clearHitsBar").classList.remove("show");
-  });
+    var bar = document.getElementById("hitNavBar");
+    if(bar) bar.classList.remove("show");
+    _hitEls = [];
+    _hitIdx = 0;
+  }
+  document.getElementById("clearHitsBtn").addEventListener("click", clearAllSearchHits);
+  document.getElementById("hitNavClose").addEventListener("click", clearAllSearchHits);
+  document.getElementById("hitPrevBtn").addEventListener("click", function(){ focusHitAt(_hitIdx - 1); });
+  document.getElementById("hitNextBtn").addEventListener("click", function(){ focusHitAt(_hitIdx + 1); });
 
   function renderBookToc(b, activeSid){
     document.getElementById("drawerBookTitle").textContent = b.t;
