@@ -1821,6 +1821,8 @@ a.fn-ref-link:active{opacity:.7}
   var lastFnRefMap = {};
 
   function openSection(bid, sid, targetPIdx, scrollYVal, pushHash, highlightQuery){
+    lastFnOriginEl = null;
+    lastFnScrollY = null;
     var b = BOOK_MAP[bid];
     var s = b && b.secMap[sid];
     if(!b || !s) return;
@@ -2595,9 +2597,42 @@ a.fn-ref-link:active{opacity:.7}
   applyTashkeel(sGet("sis_tashkeel", "1") !== "0", false, false);
   applyReduceMotion(sGet("sis_rm", "0") === "1", false);
 
+  var lastFnOriginEl = null;
+  var lastFnScrollY = null;
+
+  function scrollToElExact(el){
+    if(!el) return;
+    try{ el.scrollIntoView({ behavior: "auto", block: "center" }); }catch(e){}
+    requestAnimationFrame(function(){
+      try{ el.scrollIntoView({ behavior: "auto", block: "center" }); }catch(e){}
+    });
+  }
+
+  function returnFromFootnote(fallbackNum){
+    var origin = (lastFnOriginEl && document.body.contains(lastFnOriginEl))
+      ? lastFnOriginEl
+      : (fallbackNum ? (lastFnRefMap[fallbackNum] || document.getElementById("fn_ref_" + fallbackNum)) : null);
+    var savedY = lastFnScrollY;
+    if(!origin && savedY === null) return false;
+    lastFnOriginEl = null;
+    lastFnScrollY = null;
+    document.querySelectorAll(".fn-entry.fn-hl").forEach(function(el){ el.classList.remove("fn-hl"); });
+    if(origin){
+      scrollToElExact(origin);
+      origin.classList.add("fn-ref-flash");
+      setTimeout(function(){ origin.classList.remove("fn-ref-flash"); }, 1800);
+    } else {
+      window.scrollTo({ top: savedY, behavior: "auto" });
+    }
+    return true;
+  }
+
   window.appGoBack = function(){
     if(hasOpenModal()){
       closeModals(false);
+      return true;
+    }
+    if(state.view === "reader" && returnFromFootnote()){
       return true;
     }
     if(returnToSearch){
@@ -2640,11 +2675,13 @@ a.fn-ref-link:active{opacity:.7}
     var refLink = e.target.closest("a.fn-ref-link");
     if(refLink){
       e.preventDefault();
+      lastFnOriginEl = refLink;
+      lastFnScrollY = window.scrollY || document.documentElement.scrollTop || 0;
       var num = refLink.getAttribute("data-fn-ref");
       lastFnRefMap[num] = refLink;
       var entry = document.getElementById("fn_item_" + num);
       if(entry){
-        entry.scrollIntoView({ behavior: "smooth", block: "center" });
+        scrollToElExact(entry);
         document.querySelectorAll(".fn-entry.fn-hl").forEach(function(el){ el.classList.remove("fn-hl"); });
         entry.classList.add("fn-hl");
         setTimeout(function(){ entry.classList.remove("fn-hl"); }, 2600);
@@ -2654,21 +2691,17 @@ a.fn-ref-link:active{opacity:.7}
     var backBtn = e.target.closest(".fn-back-btn");
     if(backBtn){
       e.preventDefault();
-      var bnum = backBtn.getAttribute("data-fn-back");
-      var refEl = lastFnRefMap[bnum] || document.getElementById("fn_ref_" + bnum);
-      if(refEl){
-        refEl.scrollIntoView({ behavior: "smooth", block: "center" });
-        refEl.classList.add("fn-ref-flash");
-        setTimeout(function(){ refEl.classList.remove("fn-ref-flash"); }, 1800);
-      }
+      returnFromFootnote(backBtn.getAttribute("data-fn-back"));
       return;
     }
     var a = e.target.closest('a[href^="#_ftn"]');
     if(!a) return;
     e.preventDefault();
+    lastFnOriginEl = a;
+    lastFnScrollY = window.scrollY || document.documentElement.scrollTop || 0;
     var targetName = a.getAttribute("href").slice(1);
     var target = document.getElementById(targetName) || document.querySelector('[name="' + targetName + '"]');
-    if(target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+    if(target) scrollToElExact(target);
   });
 
   /* ===== Selection Copy Floating Bar ===== */
